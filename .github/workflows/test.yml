@@ -82,7 +82,7 @@ jobs:
       - name: Install a virtual display and a command-line launcher
         run: |
           sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri
-          pipx install portablemc
+          pipx install portablemc==5.0.6
       - name: Set up a NeoForge game folder with Sable, Jenga Mod and the driver
         run: |
           mkdir -p mc/mods
@@ -94,7 +94,7 @@ jobs:
       - name: Play through Jenga Mod
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
-        run: timeout 1800 xvfb-run -a -s "-screen 0 1280x720x24" portablemc --main-dir mc --work-dir mc start neoforge:1.21.1 -u JengaTester || true
+        run: timeout 1800 xvfb-run -a -s "-screen 0 1280x720x24" portablemc --main-dir mc start --mc-dir mc -u JengaTester neoforge:1.21.1 || true
       - name: Results
         if: always()
         run: |
