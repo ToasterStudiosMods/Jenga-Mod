@@ -13,3 +13,5 @@ rootProject.name = 'jengamod'
 include 'common'
 include 'fabric'
 include 'neoforge'
+// Test-only mod used by CI's scripted play-through; never published.
+include 'autotest-neoforge'

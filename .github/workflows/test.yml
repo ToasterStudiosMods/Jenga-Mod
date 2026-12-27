@@ -36,7 +36,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        loader: [neoforge, fabric]
+        # NeoForge's release jar is launched in neoforge-playthrough instead: its
+        # dev client hits a Yarn name clash in Veil that real games don't have.
+        loader: [fabric]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -63,9 +65,9 @@ jobs:
           grep -q "minecraft:textures/atlas/blocks.png" "$LOG"
 
   neoforge-playthrough:
-    name: NeoForge scripted play-through (grab, drag, rotate, place, config screen, fall)
+    name: NeoForge release jar, scripted play-through (stack, grab, drag, rotate, place, config screen, fall)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -75,25 +77,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.5.0
-      - name: Install a virtual display
-        run: sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri
-      - name: Build
-        run: gradle :neoforge:classes --stacktrace
+      - name: Build the release jar and the test-only driver mod
+        run: gradle :neoforge:build :autotest-neoforge:build --stacktrace
+      - name: Install a virtual display and a command-line launcher
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri
+          pipx install portablemc
+      - name: Set up a NeoForge game folder with Sable, Jenga Mod and the driver
+        run: |
+          mkdir -p mc/mods
+          cp neoforge/build/libs/jengamod-neoforge-1.0.0.jar mc/mods/
+          cp autotest-neoforge/build/libs/jengamod-autotest-neoforge-1.0.0.jar mc/mods/
+          curl -fsSL -o mc/mods/sable-neoforge-1.21.1-1.2.2.jar \
+            https://maven.ryanhcode.dev/releases/dev/ryanhcode/sable/sable-neoforge-1.21.1/1.2.2/sable-neoforge-1.21.1-1.2.2.jar
+          ls -la mc/mods
       - name: Play through Jenga Mod
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
-        run: timeout 1500 xvfb-run -a -s "-screen 0 1280x720x24" gradle :neoforge:runClientAutoTest || true
+        run: timeout 1800 xvfb-run -a -s "-screen 0 1280x720x24" portablemc --main-dir mc --work-dir mc start neoforge:1.21.1 -u JengaTester || true
       - name: Results
         if: always()
         run: |
-          LOG=neoforge/run/autotest/logs/latest.log
-          grep -E "JENGA-AUTOTEST|\\[CHAT\\]|Fall detected|Jenga Mod\\]" "$LOG" | head -150 || true
-          if ls neoforge/run/autotest/crash-reports/*.txt 2>/dev/null; then head -60 neoforge/run/autotest/crash-reports/*.txt; exit 1; fi
+          LOG=mc/logs/latest.log
+          grep -E "JENGA-AUTOTEST|\\[CHAT\\]|Fall detected|Jenga Mod\\]|Sable loaded" "$LOG" | head -150 || true
+          if ls mc/crash-reports/*.txt 2>/dev/null; then head -80 mc/crash-reports/*.txt; exit 1; fi
           grep -q "JENGA-AUTOTEST SUMMARY pass=[0-9]* fail=0" "$LOG"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: neoforge-playthrough-screenshots-and-log
           path: |
-            neoforge/run/autotest/screenshots/
-            neoforge/run/autotest/logs/latest.log
+            mc/screenshots/
+            mc/logs/latest.log

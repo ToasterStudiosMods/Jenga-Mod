@@ -1,4 +1,4 @@
-package com.ToasterStudios.jenga.neoforge.gametest.client;
+package com.ToasterStudios.jenga.autotest;
 
 import com.ToasterStudios.jenga.JengaDragHandler;
 import com.ToasterStudios.jenga.JengaMod;
@@ -38,9 +38,9 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Dev-only scripted play-through of Jenga Mod in a real NeoForge client.
- * Runs only with -Djengamod.autotest=true (gradle :neoforge:runClientAutoTest),
- * and this package is excluded from the release jar.
+ * Scripted play-through of Jenga Mod in a real NeoForge client. Lives in its
+ * own test-only mod (jengamod_autotest), which CI loads next to the release
+ * jar; it is never part of Jenga Mod itself.
  *
  * <p>It creates a superflat world with cheats on, then drives the game through the
  * real input paths: chat commands, the mouse button handler (which also fires
@@ -49,10 +49,10 @@ import java.util.concurrent.TimeUnit;
  * step it reads the integrated server's Sable state and logs
  * "JENGA-AUTOTEST PASS|FAIL|INFO ...".
  */
-@EventBusSubscriber(modid = JengaMod.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = "jengamod_autotest", value = Dist.CLIENT)
 public final class JengaClientAutoTest {
 
-    private static final boolean ENABLED = Boolean.getBoolean("jengamod.autotest");
+    private static final boolean ENABLED = !"false".equals(System.getProperty("jengamod.autotest"));
     private static final int MAX_TICKS = 20 * 60 * 10;
 
     private static int step = 0;
@@ -336,8 +336,7 @@ public final class JengaClientAutoTest {
     /** Real mouse-button path (fires MouseRightHoldMixin). Falls back to the keybind if the cursor isn't captured. */
     private static void click(MinecraftClient mc, boolean press) throws Exception {
         long window = mc.getWindow().getHandle();
-        Method m = Mouse.class.getDeclaredMethod("onMouseButton", long.class, int.class, int.class, int.class);
-        m.setAccessible(true);
+        Method m = mouseMethod(new String[] {"onMouseButton", "onPress"}, long.class, int.class, int.class, int.class);
         m.invoke(mc.mouse, window, GLFW.GLFW_MOUSE_BUTTON_RIGHT, press ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE, 0);
         if (!mc.mouse.isCursorLocked()) {
             InputUtil.Key key = InputUtil.Type.MOUSE.createFromCode(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
@@ -350,10 +349,22 @@ public final class JengaClientAutoTest {
     private static void scroll(MinecraftClient mc, double amount) throws Exception {
         int slotBefore = mc.player.getInventory().selectedSlot;
         long window = mc.getWindow().getHandle();
-        Method m = Mouse.class.getDeclaredMethod("onMouseScroll", long.class, double.class, double.class);
-        m.setAccessible(true);
+        Method m = mouseMethod(new String[] {"onMouseScroll", "onScroll"}, long.class, double.class, double.class);
         m.invoke(mc.mouse, window, 0.0, amount);
         info("scroll: hotbar slot " + slotBefore + " -> " + mc.player.getInventory().selectedSlot);
+    }
+
+    /** Looks the Mouse handler up by its Yarn name (dev) or Mojang name (release game). */
+    private static Method mouseMethod(String[] names, Class<?>... params) throws NoSuchMethodException {
+        for (String n : names) {
+            try {
+                Method m = Mouse.class.getDeclaredMethod(n, params);
+                m.setAccessible(true);
+                return m;
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        throw new NoSuchMethodException("Mouse." + String.join("/", names));
     }
 
     private static boolean pressButton(Screen screen, String label) {

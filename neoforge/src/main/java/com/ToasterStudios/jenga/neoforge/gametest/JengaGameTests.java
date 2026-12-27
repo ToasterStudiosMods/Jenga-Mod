@@ -6,15 +6,16 @@ import com.ToasterStudios.jenga.platform.JengaPlatform;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
-import net.minecraft.server.network.ServerPlayerEntity;
+import com.ToasterStudios.jenga.builder.JengaBuilder;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
-import net.minecraft.util.math.Vec3d;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.nio.file.Files;
+import java.util.Deque;
 
 /**
  * Automated smoke tests, run by {@code gradle :neoforge:runGameTestServer}
@@ -25,7 +26,7 @@ import java.nio.file.Files;
 @PrefixGameTestTemplate(false)
 public final class JengaGameTests {
 
-    /** Loads the mod, checks the gamerule and config, then runs /stack 3 as a player. */
+    /** Loads the mod, checks the gamerule and config, then builds a 3-layer tower. */
     @GameTest(templateName = "gametest_empty", tickLimit = 200)
     public static void stackBuildsTower(TestContext ctx) {
         ServerWorld world = ctx.getWorld();
@@ -39,20 +40,21 @@ public final class JengaGameTests {
             ctx.throwGameTestException("config/jengamod.json was not written");
         }
 
-        ServerPlayerEntity player = ctx.createMockCreativeServerPlayerInWorld();
-        Vec3d pos = ctx.getAbsolute(new Vec3d(0.5, 2.0, 0.5));
-        player.refreshPositionAndAngles(pos.x, pos.y, pos.z, 0.0F, 0.0F);
-
+        // A mock player can't receive Sable's login packets on this test server,
+        // so build through the same queue /stack uses. The scripted client test
+        // covers the /stack command itself with a real player.
         int before = countJengaPieces(world);
-        world.getServer().getCommandManager().executeWithPrefix(player.getCommandSource(), "stack 3");
+        BlockPos origin = ctx.getAbsolutePos(new BlockPos(0, 1, 0));
+        Deque<Runnable> queue = JengaBuilder.createBuildQueue(world, origin, 3);
+        for (Runnable piece : queue) piece.run();
 
         // 3 layers x 3 pieces, each its own Sable sub-level named "jenga".
         ctx.addFinalTask(() -> {
             int made = countJengaPieces(world) - before;
             if (made != 9) {
-                ctx.throwGameTestException("expected 9 Jenga pieces after /stack 3, found " + made);
+                ctx.throwGameTestException("expected 9 Jenga pieces for 3 layers, found " + made);
             }
-            JengaMod.LOGGER.info("[Jenga Mod] GameTest: /stack 3 built {} Sable pieces", made);
+            JengaMod.LOGGER.info("[Jenga Mod] GameTest: 3-layer build made {} Sable pieces", made);
         });
     }
 

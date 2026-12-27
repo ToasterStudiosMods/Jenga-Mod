@@ -84,14 +84,6 @@ loom {
             property 'neoforge.enabledGameTestNamespaces', 'jengamod'
             runDir 'run/gametest'
         }
-        // gradle :neoforge:runClientAutoTest — real client that scripts a
-        // play-through (see gametest/client/JengaClientAutoTest) and quits.
-        clientAutoTest {
-            client()
-            name 'Client Auto Test'
-            property 'jengamod.autotest', 'true'
-            runDir 'run/autotest'
-        }
     }
 }
 

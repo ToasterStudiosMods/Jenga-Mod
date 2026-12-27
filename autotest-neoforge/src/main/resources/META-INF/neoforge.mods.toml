@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "ToasterStudios Mod License v1 (TSMLv1)"
+
+[[mods]]
+modId = "jengamod_autotest"
+version = "${version}"
+displayName = "Jenga Mod Auto Test (CI only)"
+description = '''Scripted play-through of Jenga Mod for automated testing. Not for players.'''
+
+[[dependencies.jengamod_autotest]]
+modId = "jengamod"
+type = "required"
+versionRange = "[0,)"
+ordering = "AFTER"
+side = "CLIENT"

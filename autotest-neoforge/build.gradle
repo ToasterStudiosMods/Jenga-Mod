@@ -1,0 +1,25 @@
+// Test-only NeoForge mod (jengamod_autotest) that scripts a play-through of
+// Jenga Mod in a real client. CI loads it next to the release jar. It is not
+// part of Jenga Mod and is never published.
+
+dependencies {
+    neoForge "net.neoforged:neoforge:$rootProject.neoforge_version"
+
+    // Compiles against the shared Jenga code; at runtime it uses the real
+    // jengamod-neoforge jar.
+    compileOnly(project(path: ':common', configuration: 'namedElements')) { transitive = false }
+
+    modCompileOnly("dev.ryanhcode.sable:sable-neoforge-$rootProject.minecraft_version:$rootProject.sable_version") {
+        transitive = false
+    }
+    modCompileOnly("dev.ryanhcode.sable-companion:sable-companion-common-$rootProject.minecraft_version:1.6.0") {
+        transitive = false
+    }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand version: project.version
+    }
+}
