@@ -63,7 +63,7 @@ public final class JengaClientAutoTest {
     private static boolean done = false;
 
     // Shared state between steps
-    private static double towerCx, towerCz, towerMinY, towerMaxY, towerMinX;
+    private static double towerCx, towerCz, towerMinY, towerMaxY, towerMinX, towerFaceX;
     private static UUID grabbedId;
     private static Quaterniond orientBefore;
     private static double distBefore;
@@ -138,12 +138,13 @@ public final class JengaClientAutoTest {
                 towerCx = ps.stream().mapToDouble(p -> p.pos.x).average().orElse(0);
                 towerCz = ps.stream().mapToDouble(p -> p.pos.z).average().orElse(0);
                 info(String.format("tower x=%.1f..center %.1f, z center %.1f, y %.1f..%.1f", towerMinX, towerCx, towerCz, towerMinY, towerMaxY));
-                // Stand 8 blocks west of the tower, facing east.
-                command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %.2f %.2f -90 0", towerMinX - 8.0, towerMinY + 0.5, towerCz));
+                // Stand 3 blocks west of the tower's west face (inside survival reach), facing east.
+                towerFaceX = towerMinX - 1.5;
+                command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %.2f %.2f -90 0", towerFaceX - 3.0, towerMinY + 0.5, towerCz));
                 step++; wait = 40;
             }
             case 6 -> { // Top-3 protection: try to grab a top-layer piece
-                lookAt(mc, new Vec3d(towerCx, towerMaxY, towerCz));
+                lookAt(mc, new Vec3d(towerFaceX + 0.05, towerMaxY, towerCz)); // top layer
                 step++; wait = 5;
             }
             case 7 -> {
@@ -158,7 +159,7 @@ public final class JengaClientAutoTest {
                 step++; wait = 10;
             }
             case 9 -> { // Grab a bottom-layer piece
-                lookAt(mc, new Vec3d(towerCx, towerMinY, towerCz));
+                lookAt(mc, new Vec3d(towerFaceX + 0.05, towerMinY + 1.0, towerCz)); // layer 2 of 6
                 step++; wait = 5;
             }
             case 10 -> {
@@ -239,7 +240,7 @@ public final class JengaClientAutoTest {
             }
             case 23 -> { // Hold-to-drag mode: press, hold, release the mouse button
                 JengaConfig.setLazyDragEnabled(false);
-                lookAt(mc, new Vec3d(towerCx, towerMinY, towerCz));
+                lookAt(mc, new Vec3d(towerFaceX + 0.05, towerMinY + 2.0, towerCz)); // layer 3 of 6
                 step++; wait = 10;
             }
             case 24 -> {
