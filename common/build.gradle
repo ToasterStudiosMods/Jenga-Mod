@@ -10,5 +10,7 @@ dependencies {
     // Sable's API classes are identical on both loaders (they live in Sable's
     // shared code). Compile against the Fabric artifact because it is
     // intermediary-mapped, which Loom can remap to Yarn here.
-    modCompileOnly "dev.ryanhcode.sable:sable-fabric-$rootProject.minecraft_version:$rootProject.sable_version"
+    modCompileOnly("dev.ryanhcode.sable:sable-fabric-$rootProject.minecraft_version:$rootProject.sable_version") {
+        exclude group: 'fuzs.forgeconfigapiport' // runtime-only for Sable; not needed to compile
+    }
 }

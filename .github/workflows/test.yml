@@ -61,3 +61,39 @@ jobs:
           if ls ${{ matrix.loader }}/run/crash-reports/*.txt 2>/dev/null; then cat ${{ matrix.loader }}/run/crash-reports/*.txt | head -80; exit 1; fi
           grep -q "\[Jenga Mod\] Loaded on" "$LOG"
           grep -q "minecraft:textures/atlas/blocks.png" "$LOG"
+
+  neoforge-playthrough:
+    name: NeoForge scripted play-through (grab, drag, rotate, place, config screen, fall)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.5.0
+      - name: Install a virtual display
+        run: sudo apt-get update -q && sudo apt-get install -yq xvfb libgl1-mesa-dri
+      - name: Build
+        run: gradle :neoforge:classes --stacktrace
+      - name: Play through Jenga Mod
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: timeout 1500 xvfb-run -a -s "-screen 0 1280x720x24" gradle :neoforge:runClientAutoTest || true
+      - name: Results
+        if: always()
+        run: |
+          LOG=neoforge/run/autotest/logs/latest.log
+          grep -E "JENGA-AUTOTEST|\\[CHAT\\]|Fall detected|Jenga Mod\\]" "$LOG" | head -150 || true
+          if ls neoforge/run/autotest/crash-reports/*.txt 2>/dev/null; then head -60 neoforge/run/autotest/crash-reports/*.txt; exit 1; fi
+          grep -q "JENGA-AUTOTEST SUMMARY pass=[0-9]* fail=0" "$LOG"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neoforge-playthrough-screenshots-and-log
+          path: |
+            neoforge/run/autotest/screenshots/
+            neoforge/run/autotest/logs/latest.log
