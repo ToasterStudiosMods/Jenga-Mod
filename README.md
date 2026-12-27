@@ -27,8 +27,8 @@ Shared code never calls a loader API directly. It goes through
 
 Output jars:
 
-- `fabric/build/libs/jengamod-fabric-1.0.0.jar`
-- `neoforge/build/libs/jengamod-neoforge-1.0.0.jar`
+- `fabric/build/libs/jengamod-fabric-1.1.0.jar`
+- `neoforge/build/libs/jengamod-neoforge-1.1.0.jar`
 
 Use the jars **without** `-dev-shadow` or `-sources` in the name.
 

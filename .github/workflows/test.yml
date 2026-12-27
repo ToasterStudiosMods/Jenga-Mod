@@ -86,8 +86,8 @@ jobs:
       - name: Set up a NeoForge game folder with Sable, Jenga Mod and the driver
         run: |
           mkdir -p mc/mods
-          cp neoforge/build/libs/jengamod-neoforge-1.0.0.jar mc/mods/
-          cp autotest-neoforge/build/libs/jengamod-autotest-neoforge-1.0.0.jar mc/mods/
+          cp neoforge/build/libs/jengamod-neoforge-$(grep ^mod_version= gradle.properties | cut -d= -f2).jar mc/mods/
+          cp autotest-neoforge/build/libs/jengamod-autotest-neoforge-$(grep ^mod_version= gradle.properties | cut -d= -f2).jar mc/mods/
           curl -fsSL -o mc/mods/sable-neoforge-1.21.1-1.2.2.jar \
             https://maven.ryanhcode.dev/releases/dev/ryanhcode/sable/sable-neoforge-1.21.1/1.2.2/sable-neoforge-1.21.1-1.2.2.jar
           ls -la mc/mods
