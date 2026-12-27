@@ -32,10 +32,15 @@ dependencies {
     modImplementation("dev.ryanhcode.sable:sable-neoforge-$rootProject.minecraft_version:$rootProject.sable_version") {
         transitive = false
     }
-    // Sable's API interfaces (SubLevelAccess etc.) live in Sable Companion, which
-    // Sable bundles at runtime. Only the dev game tests compile against it here.
-    modCompileOnly("dev.ryanhcode.sable-companion:sable-companion-common-$rootProject.minecraft_version:1.6.0") {
+    // Sable bundles Sable Companion and Veil inside its jar for players. The dev
+    // game (runClient / runGameTestServer) doesn't unpack those, so add them here.
+    // None of this goes into the Jenga Mod jar.
+    modImplementation("dev.ryanhcode.sable-companion:sable-companion-common-$rootProject.minecraft_version:1.6.0") {
         transitive = false
+    }
+    modRuntimeOnly("foundry.veil:veil-neoforge-$rootProject.minecraft_version:4.0.0") {
+        exclude group: 'maven.modrinth'
+        exclude group: 'me.fallenbreath'
     }
 
     common(project(path: ':common', configuration: 'namedElements')) { transitive = false }
