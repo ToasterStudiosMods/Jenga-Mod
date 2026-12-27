@@ -3,6 +3,7 @@ plugins {
 }
 
 architectury {
+    platformSetupLoomIde()
     neoForge()
 }
 
@@ -45,9 +46,32 @@ processResources {
     }
 }
 
+// Automated tests run in the dev game-test server only; keep them out of the release jar.
+def gameTestFiles = ['com/ToasterStudios/jenga/neoforge/gametest/**', 'data/jengamod/structure/gametest_*.nbt']
+
+jar {
+    exclude gameTestFiles
+}
+
 shadowJar {
     configurations = [project.configurations.shadowBundle]
     archiveClassifier = 'dev-shadow'
+    exclude gameTestFiles
+}
+
+loom {
+    runs {
+        // gradle :neoforge:runGameTestServer — starts a test server, runs the
+        // jengamod GameTests, then exits (non-zero if any test failed).
+        gameTestServer {
+            server()
+            name 'Game Test Server'
+            property 'neoforge.enableGameTest', 'true'
+            property 'neoforge.gameTestServer', 'true'
+            property 'neoforge.enabledGameTestNamespaces', 'jengamod'
+            runDir 'run/gametest'
+        }
+    }
 }
 
 remapJar {

@@ -19,6 +19,13 @@ jobs:
           gradle-version: 9.5.0
       - name: Build Fabric and NeoForge jars
         run: gradle build --stacktrace
+      - name: Check the release jars contain no test code
+        run: |
+          for f in fabric/build/libs/jengamod-fabric-*.jar neoforge/build/libs/jengamod-neoforge-*.jar; do
+            case "$f" in *-dev-shadow.jar|*-sources.jar) continue;; esac
+            echo "$f: $(sha256sum "$f" | cut -d' ' -f1)"
+            if unzip -l "$f" | grep -i gametest; then echo "test code found in $f"; exit 1; fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: jengamod-jars
