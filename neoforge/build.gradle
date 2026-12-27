@@ -32,6 +32,11 @@ dependencies {
     modImplementation("dev.ryanhcode.sable:sable-neoforge-$rootProject.minecraft_version:$rootProject.sable_version") {
         transitive = false
     }
+    // Sable's API interfaces (SubLevelAccess etc.) live in Sable Companion, which
+    // Sable bundles at runtime. Only the dev game tests compile against it here.
+    modCompileOnly("dev.ryanhcode.sable-companion:sable-companion-common-$rootProject.minecraft_version:1.6.0") {
+        transitive = false
+    }
 
     common(project(path: ':common', configuration: 'namedElements')) { transitive = false }
     shadowBundle project(path: ':common', configuration: 'transformProductionNeoForge')
