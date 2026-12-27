@@ -1,91 +1,88 @@
 plugins {
-    id 'fabric-loom' version "${loom_version}"
-    id 'maven-publish'
+    id 'dev.architectury.loom' version '1.13-SNAPSHOT' apply false
+    id 'architectury-plugin' version '3.4-SNAPSHOT'
+    id 'com.gradleup.shadow' version '8.3.6' apply false
 }
 
-version = project.mod_version
-group   = project.maven_group
-
-base {
-    archivesName = project.archives_base_name
+architectury {
+    minecraft = project.minecraft_version
 }
 
-repositories {
-    maven {
-        name = "RyanHCode (Sable)"
-        url  = "https://maven.ryanhcode.dev/releases"
-        content {
-            includeGroup "dev.ryanhcode.sable"
-            includeGroup "dev.ryanhcode.sable-companion"
+allprojects {
+    group = rootProject.maven_group
+    version = rootProject.mod_version
+}
+
+subprojects {
+    apply plugin: 'dev.architectury.loom'
+    apply plugin: 'architectury-plugin'
+
+    base {
+        // jengamod-fabric-1.0.0.jar / jengamod-neoforge-1.0.0.jar
+        archivesName = "$rootProject.archives_name-$project.name"
+    }
+
+    repositories {
+        maven {
+            name = 'RyanHCode (Sable)'
+            url = 'https://maven.ryanhcode.dev/releases'
+            content {
+                includeGroup 'dev.ryanhcode.sable'
+                includeGroup 'dev.ryanhcode.sable-companion'
+            }
+        }
+        maven {
+            // Veil and its deps (gg.moonflower, io.github.ocelot), needed by Sable.
+            name = 'BlameJared (Veil + Moonflower + Ocelot)'
+            url = 'https://maven.blamejared.com/'
+            content {
+                includeGroup 'foundry.veil'
+                includeGroup 'gg.moonflower'
+                includeGroup 'io.github.ocelot'
+            }
+        }
+        maven {
+            // Forge Config API Port (Sable's Fabric build depends on it).
+            name = 'Fuzs (Forge Config API Port)'
+            url = 'https://raw.githubusercontent.com/Fuzss/modresources/main/maven/'
+            content {
+                includeGroup 'fuzs.forgeconfigapiport'
+            }
+        }
+        maven {
+            name = 'NeoForged'
+            url = 'https://maven.neoforged.net/releases/'
+        }
+        mavenCentral()
+    }
+
+    loom {
+        silentMojangMappingsLicense()
+    }
+
+    dependencies {
+        minecraft "net.minecraft:minecraft:$rootProject.minecraft_version"
+        mappings loom.layered {
+            it.mappings("net.fabricmc:yarn:$rootProject.yarn_mappings:v2")
+            it.mappings("dev.architectury:yarn-mappings-patch-neoforge:$rootProject.yarn_mappings_patch_neoforge_version")
         }
     }
-    maven {
-        // Hosts Veil and its transitive deps: gg.moonflower:molang-compiler
-        // and io.github.ocelot:glsl-processor. All three are needed by Sable.
-        name = "BlameJared (Veil + Moonflower + Ocelot)"
-        url  = "https://maven.blamejared.com/"
-        content {
-            includeGroup "foundry.veil"
-            includeGroup "gg.moonflower"
-            includeGroup "io.github.ocelot"
+
+    java {
+        withSourcesJar()
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        it.options.release = 21
+        it.options.encoding = 'UTF-8'
+    }
+
+    // common's jar is bundled into the Fabric/NeoForge jars, so the license rides along.
+    jar {
+        from(rootProject.file('LICENSE.md')) {
+            rename { "${it}_${rootProject.archives_name}" }
         }
-    }
-    maven {
-        // Fuzs publishes Forge Config API Port (and other mods) to a
-        // GitHub-hosted maven inside the Fuzss/modresources repo.
-        name = "Fuzs (Forge Config API Port)"
-        url  = "https://raw.githubusercontent.com/Fuzss/modresources/main/maven/"
-        content {
-            includeGroup "fuzs.forgeconfigapiport"
-        }
-    }
-    maven {
-        name = "Fabric"
-        url  = "https://maven.fabricmc.net/"
-    }
-    mavenCentral()
-}
-
-loom {
-    // Sable's API references both client and server MC classes; splitting source
-    // sets can cause compilation to fail on shared utility classes.
-    // Keeping source sets unified avoids that. All Sable calls in this mod are server-side.
-}
-
-dependencies {
-    // Minecraft + mappings
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings  "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-
-    // Fabric Loader + API
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-
-    // Sable — physics sub-levels for Fabric 1.21.1
-    modApi "dev.ryanhcode.sable:sable-fabric-${project.minecraft_version}:${project.sable_version}"
-}
-
-processResources {
-    inputs.property "version", project.version
-    filteringCharset "UTF-8"
-
-    filesMatching("fabric.mod.json") {
-        expand "version": project.version
-    }
-}
-
-tasks.withType(JavaCompile).configureEach {
-    it.options.release = 21
-}
-
-java {
-    withSourcesJar()
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
-}
-
-jar {
-    from("LICENSE.md") {
-        rename { "${it}_${project.archives_base_name}" }
     }
 }

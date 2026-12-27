@@ -9,17 +9,13 @@ import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
-import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
-import net.minecraft.util.TypedActionResult;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
@@ -70,14 +66,13 @@ public final class JengaDragHandler {
         }
     }
 
-    public static void register() {
-        UseBlockCallback.EVENT.register(JengaDragHandler::onUseBlock);
-        UseItemCallback.EVENT.register(JengaDragHandler::onUseItem);
-    }
-
     // ── Right-click toggle: press once to grab, press again (block or air) to release ──
+    //
+    // Each loader forwards its "player right-clicked a block" event here
+    // (Fabric: UseBlockCallback, NeoForge: PlayerInteractEvent.RightClickBlock).
+    // PASS = let vanilla carry on, SUCCESS = we handled it, stop vanilla.
 
-    private static ActionResult onUseBlock(PlayerEntity player, World world,
+    public static ActionResult onUseBlock(PlayerEntity player, World world,
                                            Hand hand, BlockHitResult hit) {
         if (world.isClient() || hand != Hand.MAIN_HAND) return ActionResult.PASS;
         UUID uid = player.getUuid();
@@ -170,13 +165,18 @@ public final class JengaDragHandler {
         return ActionResult.SUCCESS;
     }
 
-    private static TypedActionResult<ItemStack> onUseItem(PlayerEntity player, World world, Hand hand) {
+    /**
+     * Right-click in the air (Fabric: UseItemCallback, NeoForge:
+     * PlayerInteractEvent.RightClickItem). Returns PASS or SUCCESS; the Fabric
+     * side wraps it back into a {@code TypedActionResult} of the held stack.
+     */
+    public static ActionResult onUseItem(PlayerEntity player, World world, Hand hand) {
         if (world.isClient() || hand != Hand.MAIN_HAND)
-            return TypedActionResult.pass(player.getStackInHand(hand));
+            return ActionResult.PASS;
         if (!GRABS.containsKey(player.getUuid()))
-            return TypedActionResult.pass(player.getStackInHand(hand));
+            return ActionResult.PASS;
         release((ServerPlayerEntity) player);
-        return TypedActionResult.success(player.getStackInHand(hand));
+        return ActionResult.SUCCESS;
     }
 
     // ── Scroll-handler entry points (called from ScrollMixin) ──────────────

@@ -7,7 +7,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.fabricmc.loader.api.FabricLoader;
+import com.ToasterStudios.jenga.platform.JengaPlatform;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -28,7 +28,7 @@ import java.util.Set;
 /**
  * JSON-backed config for the Jenga block list. Single source of truth on disk
  * at {@code <minecraft>/config/jengamod.json}. Loaded by {@link JengaMod} on
- * server init <em>and</em> by {@code JengaModClient} on client init — duplicate
+ * server init <em>and</em> by {@code JengaModClient#init} on client init — duplicate
  * calls are idempotent (whichever side runs first wins, the second is a no-op).
  *
  * <p>In singleplayer / LAN host the integrated server reads the same file the
@@ -38,8 +38,10 @@ import java.util.Set;
  */
 public final class JengaConfig {
 
-    private static final Path PATH =
-        FabricLoader.getInstance().getConfigDir().resolve("jengamod.json");
+    /** {@code <minecraft>/config/jengamod.json}, from the loader's config folder. */
+    private static Path path() {
+        return JengaPlatform.get().configDir().resolve("jengamod.json");
+    }
 
     private static final List<String> DEFAULT_IDS = List.of(
         "minecraft:stripped_oak_log",
@@ -134,14 +136,14 @@ public final class JengaConfig {
         loaded = true;
 
         try {
-            if (!Files.exists(PATH)) {
+            if (!Files.exists(path())) {
                 seedDefaults();
                 save();
-                JengaMod.LOGGER.info("[Jenga Mod] Wrote default config to {}", PATH);
+                JengaMod.LOGGER.info("[Jenga Mod] Wrote default config to {}", path());
                 return;
             }
 
-            String json = Files.readString(PATH);
+            String json = Files.readString(path());
             JsonObject root = JsonParser.parseString(json).getAsJsonObject();
             JsonArray arr = root.has("blocks") && root.get("blocks").isJsonArray()
                 ? root.getAsJsonArray("blocks")
@@ -229,7 +231,7 @@ public final class JengaConfig {
 
     public static synchronized void save() {
         try {
-            Files.createDirectories(PATH.getParent());
+            Files.createDirectories(path().getParent());
             JsonObject root = new JsonObject();
             JsonArray arr = new JsonArray();
             for (Identifier id : BLOCKS) arr.add(id.toString());
@@ -244,7 +246,7 @@ public final class JengaConfig {
             root.addProperty("wobbleTime", wobbleTime);
 
             Gson gson = new GsonBuilder().setPrettyPrinting().create();
-            Files.writeString(PATH, gson.toJson(root));
+            Files.writeString(path(), gson.toJson(root));
         } catch (Exception e) {
             JengaMod.LOGGER.error("[Jenga Mod] Failed to save config: {}", e.getMessage(), e);
         }

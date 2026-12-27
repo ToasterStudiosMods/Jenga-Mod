@@ -16,10 +16,10 @@
   "environment": "*",
   "entrypoints": {
     "main": [
-      "com.ToasterStudios.jenga.JengaMod"
+      "com.ToasterStudios.jenga.fabric.JengaModFabric"
     ],
     "client": [
-      "com.ToasterStudios.jenga.client.JengaModClient"
+      "com.ToasterStudios.jenga.fabric.client.JengaModFabricClient"
     ]
   },
   "mixins": [

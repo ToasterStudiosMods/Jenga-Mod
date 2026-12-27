@@ -3,7 +3,7 @@ package com.ToasterStudios.jenga.mixin.client;
 import com.ToasterStudios.jenga.network.RightHoldPayload;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import com.ToasterStudios.jenga.client.JengaClientNetworking;
 import net.minecraft.client.Mouse;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,8 +29,8 @@ public class MouseRightHoldMixin {
         if (button != GLFW.GLFW_MOUSE_BUTTON_RIGHT) return;
         if (action != GLFW.GLFW_PRESS && action != GLFW.GLFW_RELEASE) return;
 
-        if (!ClientPlayNetworking.canSend(RightHoldPayload.ID)) return;
+        if (!JengaClientNetworking.canSend(RightHoldPayload.ID)) return;
 
-        ClientPlayNetworking.send(new RightHoldPayload(action == GLFW.GLFW_PRESS));
+        JengaClientNetworking.send(new RightHoldPayload(action == GLFW.GLFW_PRESS));
     }
 }
