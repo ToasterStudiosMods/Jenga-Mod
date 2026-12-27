@@ -147,7 +147,7 @@ public final class JengaClientAutoTest {
                 step++; wait = 5;
             }
             case 7 -> {
-                info("crosshair before top click: " + mc.crosshairTarget);
+                info("crosshair before top click: " + describeCrosshair(mc));
                 click(mc, true); click(mc, false);
                 step++; wait = 10;
             }
@@ -162,7 +162,7 @@ public final class JengaClientAutoTest {
                 step++; wait = 5;
             }
             case 10 -> {
-                info("crosshair before bottom click: " + mc.crosshairTarget);
+                info("crosshair before bottom click: " + describeCrosshair(mc));
                 List<Piece> before = pieces(mc);
                 click(mc, true); click(mc, false);
                 step++; wait = 10;
@@ -243,7 +243,7 @@ public final class JengaClientAutoTest {
                 step++; wait = 10;
             }
             case 24 -> {
-                info("crosshair before hold click: " + mc.crosshairTarget);
+                info("crosshair before hold click: " + describeCrosshair(mc));
                 click(mc, true);
                 step++; wait = 20;
             }
@@ -285,18 +285,18 @@ public final class JengaClientAutoTest {
                 screenshot(mc, "04-jenga-blocks");
                 step++; wait = 10;
             }
-            case 31 -> { // Fall detection: blow up the tower base
+            case 31 -> { // Fall detection: remove the ground under the tower so it drops
                 mc.setScreen(null);
-                info("pieces before TNT: " + pieces(mc).size());
-                command(mc, String.format(java.util.Locale.ROOT, "summon tnt %.2f %.2f %.2f {fuse:1}", towerMinX - 1.0, towerMinY, towerCz));
-                command(mc, String.format(java.util.Locale.ROOT, "summon tnt %.2f %.2f %.2f {fuse:1}", towerMinX - 1.0, towerMinY + 2.0, towerCz));
-                step++; wait = 300;
+                info("pieces before removing the ground: " + pieces(mc).size());
+                command(mc, String.format(java.util.Locale.ROOT, "fill %d -64 %d %d -61 %d air",
+                    (int) Math.floor(towerCx - 7), (int) Math.floor(towerCz - 7), (int) Math.ceil(towerCx + 7), (int) Math.ceil(towerCz + 7)));
+                step++; wait = 200;
             }
             case 32 -> {
                 List<Piece> ps = pieces(mc);
                 double top = ps.stream().mapToDouble(p -> p.pos.y).max().orElse(Double.NaN);
-                info(String.format("after TNT: %d pieces, top y %.2f (was %.2f); look for 'Fall detected' / 'The tower fell' in the log", ps.size(), top, towerMaxY));
-                screenshot(mc, "05-after-tnt");
+                info(String.format("after removing the ground: %d pieces, top y %.2f (was %.2f)", ps.size(), top, towerMaxY));
+                screenshot(mc, "05-tower-fell");
                 step++; wait = 10;
             }
             default -> finish(mc);
@@ -409,6 +409,20 @@ public final class JengaClientAutoTest {
             }
             return out;
         }).get(10, TimeUnit.SECONDS);
+    }
+
+    /** What the crosshair is on, and whether the server sees a Sable piece there. */
+    private static String describeCrosshair(MinecraftClient mc) throws Exception {
+        if (!(mc.crosshairTarget instanceof net.minecraft.util.hit.BlockHitResult bhr)) {
+            return String.valueOf(mc.crosshairTarget == null ? "nothing" : mc.crosshairTarget.getType());
+        }
+        net.minecraft.util.math.BlockPos pos = bhr.getBlockPos();
+        IntegratedServer server = mc.getServer();
+        String onServer = server == null ? "?" : String.valueOf(server.submit(() ->
+            dev.ryanhcode.sable.Sable.HELPER.getContaining(server.getOverworld(), pos) != null).get(10, TimeUnit.SECONDS));
+        return "block " + bhr.getType() + " at " + pos.toShortString() + " side " + bhr.getSide()
+            + " state " + mc.world.getBlockState(pos) + ", Sable piece there: " + onServer
+            + ", cursor locked: " + mc.mouse.isCursorLocked();
     }
 
     private static Piece find(MinecraftClient mc, UUID id) throws Exception {
