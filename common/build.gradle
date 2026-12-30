@@ -1,0 +1,16 @@
+architectury {
+    common rootProject.enabled_platforms.split(',')
+}
+
+dependencies {
+    // Only for @Environment and the mixin/loader annotations. Shared code must
+    // not call Fabric API; loader-specific code lives in :fabric and :neoforge.
+    modImplementation "net.fabricmc:fabric-loader:$rootProject.fabric_loader_version"
+
+    // Sable's API classes are identical on both loaders (they live in Sable's
+    // shared code). Compile against the Fabric artifact because it is
+    // intermediary-mapped, which Loom can remap to Yarn here.
+    modCompileOnly("dev.ryanhcode.sable:sable-fabric-$rootProject.minecraft_version:$rootProject.sable_version") {
+        exclude group: 'fuzs.forgeconfigapiport' // runtime-only for Sable; not needed to compile
+    }
+}
