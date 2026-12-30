@@ -1,14 +1,18 @@
 package com.ToasterStudios.jenga;
 
+import com.ToasterStudios.jenga.client.HeldPieceRenderer;
 import com.ToasterStudios.jenga.config.JengaConfig;
 import com.ToasterStudios.jenga.game.JengaGame;
+import com.ToasterStudios.jenga.network.HeldPiecePayload;
 import com.ToasterStudios.jenga.placement.JengaPlacementValidator;
+import com.ToasterStudios.jenga.platform.JengaPlatform;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.physics.PhysicsPipeline;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -32,8 +36,8 @@ public final class JengaDragHandler {
 
     /** Teleport every N server ticks. 1 = maximum safe rate (20 Hz). Sub-tick
      *  rates would require hooking Rapier's physics substep events, which is
-     *  unsafe (mid-simulation) and unlikely to look smoother than the existing
-     *  client-side interpolation. */
+     *  unsafe (mid-simulation). The holder doesn't see these steps: their
+     *  client draws the piece at the crosshair itself (HeldPieceRenderer). */
     private static final int TP_INTERVAL = 1;
     private static int tickCounter = 0;
 
@@ -153,7 +157,9 @@ public final class JengaDragHandler {
         double dz = subLevelPos.z() - eye.z;
         double dist = Math.max(MIN_DISTANCE, Math.sqrt(dx * dx + dz * dz));
 
-        GRABS.put(uid, new GrabState(server.getUniqueId(), dist));
+        GrabState state = new GrabState(server.getUniqueId(), dist);
+        GRABS.put(uid, state);
+        sync((ServerPlayerEntity) player, state, true);
         // Clear any in-flight settle watch and the "recently failed" flag —
         // the player is re-handling the piece, so its prior placement state
         // is irrelevant.
@@ -181,16 +187,39 @@ public final class JengaDragHandler {
 
     // ── Scroll-handler entry points (called from ScrollMixin) ──────────────
 
-    public static void adjustRotation(UUID uid, int direction) {
-        GrabState state = GRABS.get(uid);
+    public static void adjustRotation(ServerPlayerEntity player, int direction) {
+        GrabState state = GRABS.get(player.getUuid());
         if (state == null) return;
         state.rotationDeg += direction * 90.0;
+        sync(player, state, true);
     }
 
-    public static void adjustDistance(UUID uid, int direction) {
-        GrabState state = GRABS.get(uid);
+    public static void adjustDistance(ServerPlayerEntity player, int direction) {
+        GrabState state = GRABS.get(player.getUuid());
         if (state == null) return;
         state.distance = Math.max(MIN_DISTANCE, state.distance + direction);
+        sync(player, state, true);
+    }
+
+    /** Tells the holder's client what it is holding, so it can draw the piece without lag. */
+    private static void sync(ServerPlayerEntity player, GrabState state, boolean held) {
+        JengaPlatform.get().sendToPlayer(player,
+            new HeldPiecePayload(state.subLevelId, held, state.distance, state.rotationDeg));
+    }
+
+    // ── Where a held piece goes. Used by the server tick and the holder's client. ──
+
+    public static Vector3d holdPosition(Vec3d eye, Vec3d look, double distance, Vector3d dest) {
+        return dest.set(
+            eye.x + look.x * distance,
+            eye.y + look.y * distance,
+            eye.z + look.z * distance);
+    }
+
+    /** Yaw-only orientation. Sign-flipped: JOML rotateY is CCW (looking down -Y),
+     *  MC yaw is CW. Flipping keeps scroll direction intuitive. */
+    public static Quaterniond holdOrientation(double rotationDeg, Quaterniond dest) {
+        return dest.identity().rotateY(Math.toRadians(-rotationDeg));
     }
 
     // ── Modifier-key held-state (called by network packet receiver) ────────
@@ -221,20 +250,13 @@ public final class JengaDragHandler {
             ServerSubLevel live = findLiveSubLevel(world, state.subLevelId);
             if (live == null) {
                 player.sendMessage(Text.literal("[Jenga] Piece is no longer loaded — released."), true);
+                sync(player, state, false);
                 return true;
             }
 
-            Vec3d eye = player.getEyePos();
-            Vec3d look = player.getRotationVector();
-            Vector3d targetPos = new Vector3d(
-                eye.x + look.x * state.distance,
-                eye.y + look.y * state.distance,
-                eye.z + look.z * state.distance
-            );
-
-            // Yaw-only orientation. Sign-flipped: JOML rotateY is CCW (looking down -Y),
-            // MC yaw is CW. Flipping keeps scroll direction intuitive.
-            Quaterniond orientation = new Quaterniond().rotateY(Math.toRadians(-state.rotationDeg));
+            Vector3d targetPos = holdPosition(
+                player.getEyePos(), player.getRotationVector(), state.distance, new Vector3d());
+            Quaterniond orientation = holdOrientation(state.rotationDeg, new Quaterniond());
 
             try {
                 ServerSubLevelContainer container = SubLevelContainer.getContainer(world);
@@ -245,6 +267,7 @@ public final class JengaDragHandler {
             } catch (Throwable t) {
                 JengaMod.LOGGER.warn("[Jenga Mod] teleport failed, releasing: {}", t.toString());
                 player.sendMessage(Text.literal("[Jenga] Drag failed — released."), true);
+                sync(player, state, false);
                 return true;
             }
 
@@ -337,11 +360,28 @@ public final class JengaDragHandler {
         player.sendMessage(Text.literal("[Jenga] Released."), true);
         // Schedule a settle-then-validate watch for whatever piece they just let go of.
         if (state != null) {
+            sync(player, state, false);
             JengaPlacementValidator.schedule(state.subLevelId, player);
         }
     }
 
     public static boolean isGrabbing(UUID uid) { return GRABS.containsKey(uid); }
+
+    /** True if this entity is holding any piece, or is a vehicle whose rider is. Works on both sides. */
+    public static boolean isHolding(Entity entity) {
+        return isHolding(entity, null);
+    }
+
+    /** Same, for one particular piece ({@code null} = any). */
+    public static boolean isHolding(Entity entity, UUID pieceId) {
+        if (entity.getWorld().isClient()) return HeldPieceRenderer.isHolding(entity, pieceId);
+        for (Map.Entry<UUID, GrabState> grab : GRABS.entrySet()) {
+            if (pieceId != null && !pieceId.equals(grab.getValue().subLevelId)) continue;
+            PlayerEntity holder = entity.getWorld().getPlayerByUuid(grab.getKey());
+            if (holder != null && (entity == holder || entity.hasPassengerDeep(holder))) return true;
+        }
+        return false;
+    }
 
     /** True if any player currently has a piece grabbed. Used by the fall detector
      *  to pause while a piece is legitimately moving. */

@@ -6,6 +6,7 @@ import com.ToasterStudios.jenga.client.JengaModClient;
 import com.ToasterStudios.jenga.config.JengaConfig;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.client.Mouse;
 import net.minecraft.client.MinecraftClient;
@@ -27,6 +28,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
@@ -53,6 +55,8 @@ import java.util.concurrent.TimeUnit;
 public final class JengaClientAutoTest {
 
     private static final boolean ENABLED = !"false".equals(System.getProperty("jengamod.autotest"));
+    /** -Djengamod.autotest.lastStep=22 stops after the drag checks. */
+    private static final int LAST_STEP = Integer.getInteger("jengamod.autotest.lastStep", Integer.MAX_VALUE);
     private static final int MAX_TICKS = 20 * 60 * 10;
 
     private static int step = 0;
@@ -94,7 +98,59 @@ public final class JengaClientAutoTest {
         }
     }
 
+    // ── Drag lag measurement: turn the camera a little every frame, like a real
+    //    mouse, and compare where the piece is drawn with where the player looks. ──
+
+    private static final double SWEEP_DEG_PER_SECOND = 90.0;
+    /** How far to turn before turning back. */
+    private static double sweepTurnDegrees = 60.0;
+    private static Vec3d pushStart = Vec3d.ZERO;
+    private static double pushed;
+    private static boolean sweeping = false;
+    private static long sweepLastNanos;
+    private static double sweepSeconds, sweepSum, sweepMax;
+    private static int sweepFrames;
+    private static Vector3d lastDrawn;
+    private static double biggestJump;
+
+    @SubscribeEvent
+    public static void onFrameStart(RenderFrameEvent.Pre event) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (!sweeping || mc.player == null) return;
+        long now = System.nanoTime();
+        double dt = sweepLastNanos == 0 ? 0 : (now - sweepLastNanos) / 1.0e9;
+        sweepLastNanos = now;
+        sweepSeconds += dt;
+        // By default back and forth between 30 degrees left and right of the tower
+        // direction, so the long ends of the piece never reach the player.
+        double dir = (int) (sweepSeconds * SWEEP_DEG_PER_SECOND / sweepTurnDegrees) % 2 == 0 ? 1 : -1;
+        float yaw = (float) (mc.player.getYaw() + dir * SWEEP_DEG_PER_SECOND * dt);
+        mc.player.setYaw(yaw);
+        mc.player.prevYaw = yaw; // what vanilla's mouse handling does
+    }
+
+    @SubscribeEvent
+    public static void onFrameEnd(RenderFrameEvent.Post event) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (!sweeping || mc.player == null || mc.world == null) return;
+        var container = SubLevelContainer.getContainer(mc.world);
+        if (container != null && container.getSubLevel(grabbedId) instanceof ClientSubLevel piece) {
+            float tickDelta = event.getPartialTick().getTickDelta(true);
+            Vector3d drawn = new Vector3d(piece.renderPose().position());
+            if (lastDrawn != null) biggestJump = Math.max(biggestJump, drawn.distance(lastDrawn));
+            lastDrawn = drawn;
+            double off = distToRay(drawn,
+                mc.gameRenderer.getCamera().getPos(), mc.player.getRotationVec(tickDelta));
+            sweepFrames++;
+            sweepSum += off;
+            sweepMax = Math.max(sweepMax, off);
+        }
+        pushed = Math.max(pushed, mc.player.getPos().distanceTo(pushStart));
+        if (sweepSeconds >= Math.max(2.0, sweepTurnDegrees / SWEEP_DEG_PER_SECOND)) sweeping = false;
+    }
+
     private static void runStep(MinecraftClient mc) throws Exception {
+        if (step > LAST_STEP && step < 100) { finish(mc); return; }
         switch (step) {
             case 0 -> { // Open "Create New World"
                 info("opening Create World screen");
@@ -120,6 +176,7 @@ public final class JengaClientAutoTest {
             }
             case 3 -> { // Build a 6-layer tower away from the player
                 command(mc, "time set day");
+                command(mc, "difficulty peaceful"); // superflat slimes would knock the player around
                 command(mc, "tp @s 0.5 -60 0.5");
                 step++; wait = 20;
             }
@@ -164,27 +221,25 @@ public final class JengaClientAutoTest {
             }
             case 10 -> {
                 info("crosshair before bottom click: " + describeCrosshair(mc));
-                List<Piece> before = pieces(mc);
+                // Remember the piece under the crosshair, to follow it.
+                grabbedId = mc.crosshairTarget instanceof net.minecraft.util.hit.BlockHitResult hit
+                    && dev.ryanhcode.sable.Sable.HELPER.getContaining(mc.world, hit.getBlockPos()) instanceof ClientSubLevel target
+                    ? target.getUniqueId() : null;
                 click(mc, true); click(mc, false);
                 step++; wait = 10;
-                // Remember the piece nearest the crosshair, to follow it.
-                Vec3d eye = mc.player.getEyePos();
-                Vec3d look = mc.player.getRotationVector();
-                Piece best = null; double bestD = 1e9;
-                for (Piece p : before) {
-                    double d = distToRay(p.pos, eye, look);
-                    if (d < bestD) { bestD = d; best = p; }
-                }
-                grabbedId = best != null ? best.id : null;
             }
             case 11 -> {
                 if (JengaDragHandler.isGrabbing(mc.player.getUuid())) pass("grab", "bottom-layer piece grabbed with right-click");
                 else fail("grab", "right-click on a bottom piece did not grab it");
                 step++; wait = 30;
             }
-            case 12 -> { // Drag: look 30 degrees to the left and check the piece follows
+            case 12 -> { // Carry the piece into the open, so nothing gets in its way
+                command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %.2f %.2f -90 0", towerFaceX - 20.0, towerMinY + 0.5, towerCz));
+                step = 101; wait = 20;
+            }
+            case 101 -> { // Drag: look 30 degrees to the left and check the piece follows
                 mc.player.setYaw(mc.player.getYaw() - 30.0F);
-                step++; wait = 30;
+                step = 13; wait = 30;
             }
             case 13 -> {
                 Piece p = find(mc, grabbedId);
@@ -195,7 +250,29 @@ public final class JengaClientAutoTest {
                 orientBefore = p.rot;
                 distBefore = p.pos.distance(toJoml(mc.player.getEyePos()));
                 screenshot(mc, "02-dragging");
-                step++;
+                sweepFrames = 0; sweepSum = 0; sweepMax = 0; sweepLastNanos = 0;
+                sweepSeconds = 0; sweeping = true;
+                step = 100; wait = 5;
+            }
+            case 100 -> { // Drag lag: the camera is turning (see onFrame), is the drawn piece keeping up?
+                if (sweeping) { wait = 5; return; }
+                double avg = sweepFrames == 0 ? Double.NaN : sweepSum / sweepFrames;
+                String result = String.format("while turning %.0f deg/s the drawn piece was off the crosshair by avg %.3f, max %.3f blocks over %d frames",
+                    SWEEP_DEG_PER_SECOND, avg, sweepMax, sweepFrames);
+                if (sweepFrames > 20 && sweepMax < 0.05) pass("drag-lag", result);
+                else fail("drag-lag", result);
+                // Now a full circle, which swings the long ends of the piece through the player.
+                sweepLastNanos = 0; sweepSeconds = 0; pushed = 0; pushStart = mc.player.getPos();
+                sweepTurnDegrees = 360.0; sweeping = true;
+                step = 104; wait = 5;
+            }
+            case 104 -> { // The held piece must not move the player holding it
+                if (sweeping) { wait = 5; return; }
+                sweepTurnDegrees = 60.0;
+                String push = String.format("the held piece moved its holder %.3f blocks during a full turn", pushed);
+                if (pushed < 0.05) pass("no-fling", push);
+                else fail("no-fling", push);
+                step = 14; wait = 20;
             }
             case 14 -> { scroll(mc, -1.0); step++; wait = 15; }
             case 15 -> {
@@ -229,19 +306,32 @@ public final class JengaClientAutoTest {
                 else fail("distance", String.format("drag distance changed by %.2f blocks", delta));
                 step++; wait = 5;
             }
-            case 21 -> { // Release with a second right-click (lazy drag mode)
+            case 21 -> { // Start turning again, so the release happens mid-motion
+                sweepFrames = 0; sweepSum = 0; sweepMax = 0; sweepLastNanos = 0; sweepSeconds = 0;
+                lastDrawn = null; biggestJump = 0; sweeping = true;
+                step = 103; wait = 5;
+            }
+            case 103 -> { // Release with a second right-click (lazy drag mode)
                 click(mc, true); click(mc, false);
-                step++; wait = 10;
+                step = 22; wait = 10;
             }
             case 22 -> {
                 if (!JengaDragHandler.isGrabbing(mc.player.getUuid())) pass("release", "second right-click released the piece");
                 else fail("release", "piece still grabbed after second right-click");
+                // Turning moves the piece under 0.1 blocks per frame at 120 fps; a snap would be a block or more.
+                String jump = String.format("biggest move between two frames was %.3f blocks over %d frames", biggestJump, sweepFrames);
+                if (sweepFrames > 20 && biggestJump < 0.4) pass("release-smooth", jump);
+                else fail("release-smooth", jump);
                 step++; wait = 160; // let the placement validator settle and report in chat
             }
             case 23 -> { // Hold-to-drag mode: press, hold, release the mouse button
+                command(mc, String.format(java.util.Locale.ROOT, "tp @s %.2f %.2f %.2f -90 0", towerFaceX - 3.0, towerMinY + 0.5, towerCz));
+                step = 102; wait = 20;
+            }
+            case 102 -> {
                 JengaConfig.setLazyDragEnabled(false);
                 lookAt(mc, new Vec3d(towerFaceX + 0.05, towerMinY + 2.0, towerCz)); // layer 3 of 6
-                step++; wait = 10;
+                step = 24; wait = 10;
             }
             case 24 -> {
                 info("crosshair before hold click: " + describeCrosshair(mc));
@@ -334,12 +424,13 @@ public final class JengaClientAutoTest {
         mc.player.prevPitch = pitch;
     }
 
-    /** Real mouse-button path (fires MouseRightHoldMixin). Falls back to the keybind if the cursor isn't captured. */
+    /** Real mouse-button path (fires MouseRightHoldMixin). Falls back to the keybind if the window ignored it. */
     private static void click(MinecraftClient mc, boolean press) throws Exception {
         long window = mc.getWindow().getHandle();
         Method m = mouseMethod(new String[] {"onMouseButton", "onPress"}, long.class, int.class, int.class, int.class);
         m.invoke(mc.mouse, window, GLFW.GLFW_MOUSE_BUTTON_RIGHT, press ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE, 0);
-        if (!mc.mouse.isCursorLocked()) {
+        // Only if the handler ignored the click: pressing twice would grab and release at once.
+        if (mc.options.useKey.isPressed() != press) {
             InputUtil.Key key = InputUtil.Type.MOUSE.createFromCode(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
             KeyBinding.setKeyPressed(key, press);
             if (press) KeyBinding.onKeyPressed(key);

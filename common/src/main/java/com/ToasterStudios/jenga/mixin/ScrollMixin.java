@@ -32,9 +32,9 @@ public class ScrollMixin {
             int direction = delta > 0 ? 1 : -1;
             // Modifier key held → adjust drag distance instead of yaw.
             if (JengaDragHandler.isModifierHeld(player.getUuid())) {
-                JengaDragHandler.adjustDistance(player.getUuid(), direction);
+                JengaDragHandler.adjustDistance(player, direction);
             } else {
-                JengaDragHandler.adjustRotation(player.getUuid(), direction);
+                JengaDragHandler.adjustRotation(player, direction);
             }
         }
         lastSlot = newSlot;

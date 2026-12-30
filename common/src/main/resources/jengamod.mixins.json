@@ -3,11 +3,13 @@
   "package": "com.ToasterStudios.jenga.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "ScrollMixin"
+    "ScrollMixin",
+    "SubLevelEntityCollisionMixin"
   ],
   "client": [
     "client.OptionsScreenMixin",
-    "client.MouseRightHoldMixin"
+    "client.MouseRightHoldMixin",
+    "client.ClientSubLevelMixin"
   ],
   "injectors": {
     "defaultRequire": 1

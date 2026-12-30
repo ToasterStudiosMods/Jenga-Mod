@@ -3,10 +3,13 @@ package com.ToasterStudios.jenga.neoforge;
 import com.ToasterStudios.jenga.JengaDragHandler;
 import com.ToasterStudios.jenga.JengaGameRules;
 import com.ToasterStudios.jenga.JengaMod;
+import com.ToasterStudios.jenga.client.HeldPieceRenderer;
 import com.ToasterStudios.jenga.neoforge.client.JengaModNeoForgeClient;
+import com.ToasterStudios.jenga.network.HeldPiecePayload;
 import com.ToasterStudios.jenga.network.ModifierKeyPayload;
 import com.ToasterStudios.jenga.network.RightHoldPayload;
 import com.ToasterStudios.jenga.platform.JengaPlatform;
+import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.ActionResult;
 import net.minecraft.world.GameRules;
@@ -19,7 +22,9 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import java.nio.file.Path;
@@ -35,6 +40,11 @@ public final class JengaModNeoForge {
         JengaPlatform.set(new JengaPlatform() {
             @Override public Path configDir() { return FMLPaths.CONFIGDIR.get(); }
             @Override public String loaderName() { return "NeoForge"; }
+            @Override public void sendToPlayer(ServerPlayerEntity player, CustomPayload payload) {
+                if (NetworkRegistry.hasChannel(player.networkHandler.getConnection(), null, payload.getId().id())) {
+                    PacketDistributor.sendToPlayer(player, payload);
+                }
+            }
         });
 
         JengaMod.init();
@@ -113,5 +123,9 @@ public final class JengaModNeoForge {
                 JengaMod.onRightHoldPacket(player, payload.held());
             }
         });
+
+        // ── Custom packet: which piece you are holding (server → client) ──
+        registrar.playToClient(HeldPiecePayload.ID, HeldPiecePayload.CODEC, (payload, context) ->
+            HeldPieceRenderer.onPayload(payload));
     }
 }

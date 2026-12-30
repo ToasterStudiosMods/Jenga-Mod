@@ -1,7 +1,9 @@
 package com.ToasterStudios.jenga.fabric.client;
 
+import com.ToasterStudios.jenga.client.HeldPieceRenderer;
 import com.ToasterStudios.jenga.client.JengaClientNetworking;
 import com.ToasterStudios.jenga.client.JengaModClient;
+import com.ToasterStudios.jenga.network.HeldPiecePayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -24,6 +26,9 @@ public final class JengaModFabricClient implements ClientModInitializer {
         JengaModClient.init();
 
         KeyBindingHelper.registerKeyBinding(JengaModClient.createDistanceModifierKey());
+
+        ClientPlayNetworking.registerGlobalReceiver(HeldPiecePayload.ID, (payload, ctx) ->
+            HeldPieceRenderer.onPayload(payload));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> JengaModClient.onClientTickEnd());
     }

@@ -3,6 +3,7 @@ package com.ToasterStudios.jenga.fabric;
 import com.ToasterStudios.jenga.JengaDragHandler;
 import com.ToasterStudios.jenga.JengaGameRules;
 import com.ToasterStudios.jenga.JengaMod;
+import com.ToasterStudios.jenga.network.HeldPiecePayload;
 import com.ToasterStudios.jenga.network.ModifierKeyPayload;
 import com.ToasterStudios.jenga.network.RightHoldPayload;
 import com.ToasterStudios.jenga.platform.JengaPlatform;
@@ -18,6 +19,8 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.GameRules;
@@ -32,6 +35,9 @@ public final class JengaModFabric implements ModInitializer {
         JengaPlatform.set(new JengaPlatform() {
             @Override public Path configDir() { return FabricLoader.getInstance().getConfigDir(); }
             @Override public String loaderName() { return "Fabric"; }
+            @Override public void sendToPlayer(ServerPlayerEntity player, CustomPayload payload) {
+                if (ServerPlayNetworking.canSend(player, payload.getId())) ServerPlayNetworking.send(player, payload);
+            }
         });
 
         JengaMod.init();
@@ -67,6 +73,9 @@ public final class JengaModFabric implements ModInitializer {
         PayloadTypeRegistry.playC2S().register(RightHoldPayload.ID, RightHoldPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(RightHoldPayload.ID, (payload, ctx) ->
             JengaMod.onRightHoldPacket(ctx.player(), payload.held()));
+
+        // ── Custom packet: which piece you are holding (server → client) ──
+        PayloadTypeRegistry.playS2C().register(HeldPiecePayload.ID, HeldPiecePayload.CODEC);
 
         // Clean up grabs when players disconnect
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->

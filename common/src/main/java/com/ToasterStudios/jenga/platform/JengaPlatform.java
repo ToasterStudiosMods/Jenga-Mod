@@ -1,5 +1,8 @@
 package com.ToasterStudios.jenga.platform;
 
+import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.server.network.ServerPlayerEntity;
+
 import java.nio.file.Path;
 
 /**
@@ -27,4 +30,7 @@ public abstract class JengaPlatform {
 
     /** "Fabric" or "NeoForge", for log lines. */
     public abstract String loaderName();
+
+    /** Sends a packet to a player, or does nothing if their game can't receive it. */
+    public abstract void sendToPlayer(ServerPlayerEntity player, CustomPayload payload);
 }

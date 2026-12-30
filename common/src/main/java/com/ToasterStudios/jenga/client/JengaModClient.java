@@ -53,6 +53,7 @@ public final class JengaModClient {
      * edges), so we just diff against last frame and send on change.
      */
     public static void onClientTickEnd() {
+        HeldPieceRenderer.onClientTickEnd();
         if (distanceModifierKey == null) return;
         boolean held = distanceModifierKey.isPressed();
         if (held != lastState) {
